@@ -1,0 +1,202 @@
+{
+  "info": {
+    "name": "Commerce PaaS Mesh – Examples",
+    "description": "Example requests for connecting to an Adobe Commerce instance through this API Mesh (one endpoint) or directly against each Adobe service.\n\nAll requests are native GraphQL requests, so Postman auto-fetches the schema by introspection (no schema file needed).\n\n>>> FILL IN THE COLLECTION VARIABLES FIRST <<<\nValues wrapped in angle brackets are placeholders — set them in the collection's Variables tab:\n  - meshEndpoint     : your deployed mesh GraphQL endpoint\n  - commerceEndpoint : your Commerce Core GraphQL endpoint\n  - environmentId    : your Commerce environment ID\n  - catalogApiKey    : your Catalog Service API key (client-safe)\nThe store codes default to the CitiSignal demo values — change them for your store.\n\nThe mesh exposes all three services under their native query names; conflicts are resolved so each query has one owner (products/categories → Catalog Service, search → Live Search, cart/checkout/customer → Commerce Core).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "meshEndpoint",
+      "value": "https://edge-sandbox-graph.adobe.io/api/<YOUR_MESH_ID>/graphql",
+      "type": "string"
+    },
+    {
+      "key": "commerceEndpoint",
+      "value": "https://<your-commerce-instance>/graphql",
+      "type": "string"
+    },
+    {
+      "key": "catalogEndpoint",
+      "value": "https://catalog-service-sandbox.adobe.io/graphql",
+      "type": "string"
+    },
+    { "key": "websiteCode", "value": "citisignal", "type": "string" },
+    { "key": "storeCode", "value": "citisignal_store", "type": "string" },
+    { "key": "storeViewCode", "value": "citisignal_us", "type": "string" },
+    { "key": "environmentId", "value": "<YOUR_ENVIRONMENT_ID>", "type": "string" },
+    { "key": "catalogApiKey", "value": "<YOUR_CATALOG_API_KEY>", "type": "string" },
+    { "key": "pageSize", "value": "4", "type": "string" },
+    { "key": "currentPage", "value": "1", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "With Mesh (single endpoint)",
+      "description": "All services through the one mesh endpoint, using native query names.",
+      "item": [
+        {
+          "name": "Commerce Core – storeConfig",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Store", "value": "{{storeViewCode}}" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query StoreConfig {\n  storeConfig {\n    store_code\n    store_name\n    base_currency_code\n  }\n}",
+                "variables": ""
+              }
+            },
+            "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
+            "description": "Commerce Core query. Only the Store header is required."
+          },
+          "response": []
+        },
+        {
+          "name": "Commerce Core – categoryList",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Store", "value": "{{storeViewCode}}" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CategoryList {\n  categoryList(filters: { ids: { eq: \"2\" } }) {\n    uid\n    name\n    children_count\n  }\n}",
+                "variables": ""
+              }
+            },
+            "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
+            "description": "Commerce Core owns categoryList (cart/checkout/customer also live here)."
+          },
+          "response": []
+        },
+        {
+          "name": "Catalog Service – products by SKU",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Store", "value": "{{storeViewCode}}" },
+              { "key": "Magento-Environment-Id", "value": "{{environmentId}}" },
+              { "key": "Magento-Website-Code", "value": "{{websiteCode}}" },
+              { "key": "Magento-Store-Code", "value": "{{storeCode}}" },
+              { "key": "Magento-Store-View-Code", "value": "{{storeViewCode}}" },
+              { "key": "x-api-key", "value": "{{catalogApiKey}}" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CatalogProducts($skus: [String!]!) {\n  products(skus: $skus) {\n    __typename\n    sku\n    name\n  }\n}",
+                "variables": "{\n  \"skus\": [\"sim-starter-kit\"]\n}"
+              }
+            },
+            "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
+            "description": "Catalog Service owns `products` (ProductView). Requires the Magento store headers + catalog x-api-key."
+          },
+          "response": []
+        },
+        {
+          "name": "Live Search – productSearch",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Store", "value": "{{storeViewCode}}" },
+              { "key": "Magento-Environment-Id", "value": "{{environmentId}}" },
+              { "key": "Magento-Website-Code", "value": "{{websiteCode}}" },
+              { "key": "Magento-Store-Code", "value": "{{storeCode}}" },
+              { "key": "Magento-Store-View-Code", "value": "{{storeViewCode}}" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query LiveSearch($phrase: String!, $pageSize: Int!, $currentPage: Int!) {\n  productSearch(phrase: $phrase, page_size: $pageSize, current_page: $currentPage) {\n    total_count\n    items {\n      productView {\n        sku\n        name\n      }\n    }\n  }\n}",
+                "variables": "{\n  \"phrase\": \"phone\",\n  \"pageSize\": {{pageSize}},\n  \"currentPage\": {{currentPage}}\n}"
+              }
+            },
+            "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
+            "description": "Search runs through Live Search. The mesh supplies the `search_gql` key itself, so no x-api-key is needed here — just the Magento store headers."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Without Mesh (direct to each service)",
+      "description": "Talk to each Adobe service directly. The app manages each endpoint, key, and header set itself.",
+      "item": [
+        {
+          "name": "Commerce Core – storeConfig (direct)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Store", "value": "{{storeViewCode}}" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query StoreConfig {\n  storeConfig {\n    store_code\n    store_name\n    base_currency_code\n  }\n}",
+                "variables": ""
+              }
+            },
+            "url": { "raw": "{{commerceEndpoint}}", "host": ["{{commerceEndpoint}}"] },
+            "description": "Direct to Commerce Core. Categories, cart, checkout, customer, orders live here. Only the Store header is required."
+          },
+          "response": []
+        },
+        {
+          "name": "Catalog Service – productSearch (direct)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Magento-Environment-Id", "value": "{{environmentId}}" },
+              { "key": "Magento-Website-Code", "value": "{{websiteCode}}" },
+              { "key": "Magento-Store-Code", "value": "{{storeCode}}" },
+              { "key": "Magento-Store-View-Code", "value": "{{storeViewCode}}" },
+              { "key": "x-api-key", "value": "{{catalogApiKey}}" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CatalogSearch($pageSize: Int!, $currentPage: Int!) {\n  productSearch(phrase: \"\", page_size: $pageSize, current_page: $currentPage) {\n    total_count\n    items {\n      productView {\n        __typename\n        sku\n        name\n      }\n    }\n  }\n}",
+                "variables": "{\n  \"pageSize\": {{pageSize}},\n  \"currentPage\": {{currentPage}}\n}"
+              }
+            },
+            "url": { "raw": "{{catalogEndpoint}}", "host": ["{{catalogEndpoint}}"] },
+            "description": "Direct to Catalog Service. Magento store headers + catalog x-api-key. Product data, prices, attributes."
+          },
+          "response": []
+        },
+        {
+          "name": "Live Search – productSearch (direct)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Magento-Environment-Id", "value": "{{environmentId}}" },
+              { "key": "Magento-Website-Code", "value": "{{websiteCode}}" },
+              { "key": "Magento-Store-Code", "value": "{{storeCode}}" },
+              { "key": "Magento-Store-View-Code", "value": "{{storeViewCode}}" },
+              { "key": "x-api-key", "value": "search_gql" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query LiveSearch($phrase: String!, $pageSize: Int!, $currentPage: Int!) {\n  productSearch(phrase: $phrase, page_size: $pageSize, current_page: $currentPage) {\n    total_count\n    items {\n      productView {\n        sku\n        name\n      }\n    }\n  }\n}",
+                "variables": "{\n  \"phrase\": \"phone\",\n  \"pageSize\": {{pageSize}},\n  \"currentPage\": {{currentPage}}\n}"
+              }
+            },
+            "url": { "raw": "{{catalogEndpoint}}", "host": ["{{catalogEndpoint}}"] },
+            "description": "Direct to Live Search. Same host as Catalog Service, but with x-api-key: search_gql."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -74,6 +74,13 @@ Send the store context headers — `Store`, plus `Magento-Environment-Id`,
 `Magento-Website-Code`, `Magento-Store-Code`, `Magento-Store-View-Code`, and
 `x-api-key` for Catalog Service queries.
 
+## Postman collection
+
+`commerce-paas-mesh.postman_collection.json` has ready-to-run requests for both
+the mesh and direct-to-service approaches. Import it, fill in the collection
+variables (mesh endpoint, Commerce endpoint, environment ID, catalog key), and
+Postman auto-fetches the schema by introspection.
+
 ## Documentation
 
 - [Adobe Commerce GraphQL API](https://developer.adobe.com/commerce/webapi/graphql/)
