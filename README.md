@@ -1,28 +1,34 @@
-# Commerce Mesh — Simple Pass-Through
+# Commerce Mesh — Native, Non-Conflicting
 
-A minimal Adobe API Mesh that exposes a single upstream — the Adobe Commerce
-GraphQL endpoint — **as-is**. There are no prefixes, no schema stitching, no
-custom resolvers, and no schema filtering: every Commerce query and mutation is
-available unchanged through the mesh.
+An Adobe API Mesh that stitches the three Adobe Commerce services into **one
+GraphQL endpoint**, with every service exposed under its **native** query names
+(no prefixes). Where two services define the same field, the conflict is resolved
+by `filterSchema` — removing the duplicate from the source that should not own it.
 
-Use this as a clean starting point. Add sources, transforms, or resolvers to
-`mesh.config.js` as your demo needs them.
+Use this as a starting point for a headless storefront or a partner/mobile
+integration. The config is **instance-agnostic**: endpoints and credentials come
+from environment variables, so point `.env` at any Commerce instance.
 
-## How it works
+## How it's composed
 
-`mesh.config.js` defines one GraphQL source pointing at
-`ADOBE_COMMERCE_GRAPHQL_ENDPOINT`. The build step copies that config into
-`mesh.json` (the artifact API Mesh deploys). `{env.*}` placeholders are resolved
-at deploy time from the `.env` file in this directory.
+| Source | Owns | Removed (handled elsewhere) |
+| --- | --- | --- |
+| **CommerceGraphQL** (Commerce Core) | cart, checkout, customer, orders, `categoryList`, … | `products`, `categories` |
+| **CatalogService** | `products`, `categories`, `productSearch`, attribute metadata | — |
+| **LiveSearch** | search | `products`, `categories`, `recommendations` |
+
+So `products` / `categories` resolve to the richer Catalog Service versions,
+search runs through Live Search, and cart/checkout/customer stay on Commerce
+Core — all under one native schema, no name collisions.
 
 ```
 headless-commerce-mesh/
-├── mesh.config.js   # Source of truth — the pass-through definition
+├── mesh.config.js   # Source of truth — sources + filterSchema rules
 ├── mesh.json        # Generated artifact (do not edit by hand)
 ├── scripts/
 │   ├── build-mesh.js   # mesh.config.js → mesh.json
 │   └── update-mesh.js  # Deploy + poll until provisioned
-└── .env             # Endpoint + store credentials (git-ignored)
+└── .env             # Endpoints + store credentials (git-ignored)
 ```
 
 ## Prerequisites
@@ -35,7 +41,7 @@ headless-commerce-mesh/
 
 ```bash
 npm install
-cp .env.example .env   # then fill in ADOBE_COMMERCE_GRAPHQL_ENDPOINT, store codes, etc.
+cp .env.example .env   # then fill in the endpoints, store codes, and catalog key
 ```
 
 ## Build and deploy
@@ -48,21 +54,30 @@ npm run status       # check mesh health
 npm run describe     # show mesh details (incl. endpoint URL)
 ```
 
-## Example query
+## Example queries
 
-Because it's a straight pass-through, you query the Commerce schema directly:
+Because every service keeps its native names, you query the underlying schemas
+directly through the single endpoint:
 
 ```graphql
-query {
-  categoryList(filters: { ids: { eq: "2" } }) {
-    name
-    children { name url_key }
-  }
-}
+# Commerce Core
+query { storeConfig { store_code store_name base_currency_code } }
+
+# Catalog Service (owns products)
+query { products(skus: ["sim-starter-kit"]) { sku name } }
+
+# Live Search
+query { productSearch(phrase: "phone", page_size: 5) { total_count items { productView { sku name } } } }
 ```
 
-Send the `Store` header (e.g. `Store: citisignal_us`) to scope the request to a
-store view.
+Send the store context headers — `Store`, plus `Magento-Environment-Id`,
+`Magento-Website-Code`, `Magento-Store-Code`, `Magento-Store-View-Code`, and
+`x-api-key` for Catalog Service queries.
+
+## Documentation
+
+- [Adobe Commerce GraphQL API](https://developer.adobe.com/commerce/webapi/graphql/)
+- [Adobe API Mesh (App Builder)](https://developer.adobe.com/graphql-mesh-gateway/)
 
 ## License
 
