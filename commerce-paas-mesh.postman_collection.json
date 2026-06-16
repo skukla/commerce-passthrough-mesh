@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Commerce PaaS Mesh – Examples",
-    "description": "Example requests for connecting to an Adobe Commerce instance through this API Mesh (one endpoint) or directly against each Adobe service.\n\nAll requests are native GraphQL requests, so Postman auto-fetches the schema by introspection (no schema file needed).\n\n>>> FILL IN THE COLLECTION VARIABLES FIRST <<<\nValues wrapped in angle brackets are placeholders — set them in the collection's Variables tab:\n  - meshEndpoint     : your deployed mesh GraphQL endpoint\n  - commerceEndpoint : your Commerce Core GraphQL endpoint\n  - environmentId    : your Commerce environment ID\n  - catalogApiKey    : your Catalog Service API key (client-safe)\nThe store codes default to the CitiSignal demo values — change them for your store.\n\nThe mesh exposes all three services under their native query names; conflicts are resolved so each query has one owner (products/categories → Catalog Service, search → Live Search, cart/checkout/customer → Commerce Core).",
+    "description": "# Commerce PaaS Mesh – Examples\n\nExample requests for connecting a client (e.g. a mobile app) to an Adobe Commerce instance — either through this **API Mesh** (one endpoint) or **directly** against each Adobe service.\n\n## >>> Fill in the collection variables first <<<\nValues wrapped in angle brackets are placeholders — set them in the **Variables** tab:\n- `meshEndpoint` — your deployed mesh GraphQL endpoint\n- `commerceEndpoint` — your Commerce Core GraphQL endpoint\n- `environmentId` — your Commerce environment ID\n- `catalogApiKey` — your Catalog Service API key (client-safe)\n\nThe store codes default to the CitiSignal demo values — change them for your store.\n\n## Two approaches\n- **With Mesh** — one GraphQL endpoint fronts Commerce Core, Catalog Service, and Live Search behind a single, unified schema. Simplest for a client.\n- **Without Mesh** — call each Adobe service directly; the client manages each endpoint, key, and header set itself.\n\n## How the mesh composes the services\nEvery service is exposed under its **native** query names (no prefixes). Where two services define the same field, the duplicate is removed from the source that should not own it, so each query has one owner:\n- **Commerce Core** → `cart`, `checkout`, `customer`, `orders`, `categoryList`\n- **Catalog Service** → `products`, `categories`, attribute metadata\n- **Live Search** → `productSearch` (keyword search and category browse)\n\n## Schema\nAll requests are native GraphQL — Postman auto-fetches the schema by introspection. If the schema explorer doesn't populate, open a request and use the **Schema** dropdown → **Introspect**.\n\n## A note on results\nAn empty `phrase` returns the whole catalog (a listing); a keyword like `\"phone\"` returns only matches; the *Products by category* request filters by `categoryPath`. These are different queries, so the counts differ by design. Valid `categoryPath` values depend on your catalog — run *Commerce Core – categoryList* to discover them.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -25,13 +25,14 @@
     { "key": "storeViewCode", "value": "citisignal_us", "type": "string" },
     { "key": "environmentId", "value": "<YOUR_ENVIRONMENT_ID>", "type": "string" },
     { "key": "catalogApiKey", "value": "<YOUR_CATALOG_API_KEY>", "type": "string" },
+    { "key": "categoryPath", "value": "accessories", "type": "string" },
     { "key": "pageSize", "value": "4", "type": "string" },
     { "key": "currentPage", "value": "1", "type": "string" }
   ],
   "item": [
     {
       "name": "With Mesh (single endpoint)",
-      "description": "All services through the one mesh endpoint, using native query names.",
+      "description": "All services through the one mesh endpoint, using native query names. Commerce Core queries need only the `Store` header; Catalog Service queries add the Magento store headers + `x-api-key`; Live Search queries need the Magento store headers (the mesh supplies the `search_gql` key itself).",
       "item": [
         {
           "name": "Commerce Core – storeConfig",
@@ -49,7 +50,7 @@
               }
             },
             "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
-            "description": "Commerce Core query. Only the Store header is required."
+            "description": "**Returns:** store code, name, and base currency for the configured store view.\n\n**Source:** Commerce Core.\n\n**Headers:** `Store`.\n\nA quick connectivity check — if this returns data, the mesh and store context are wired correctly."
           },
           "response": []
         },
@@ -64,12 +65,12 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query CategoryList {\n  categoryList(filters: { ids: { eq: \"2\" } }) {\n    uid\n    name\n    children_count\n  }\n}",
+                "query": "query CategoryList {\n  categoryList(filters: { ids: { eq: \"2\" } }) {\n    uid\n    name\n    children_count\n    children {\n      name\n      url_path\n    }\n  }\n}",
                 "variables": ""
               }
             },
             "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
-            "description": "Commerce Core owns categoryList (cart/checkout/customer also live here)."
+            "description": "**Returns:** the category tree starting at the given id (here the root, id `2`), including child `url_path` values — handy for finding values to use in the `categoryPath` filter.\n\n**Source:** Commerce Core (owns `categoryList`).\n\n**Headers:** `Store`."
           },
           "response": []
         },
@@ -94,12 +95,12 @@
               }
             },
             "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
-            "description": "Catalog Service owns `products` (ProductView). Requires the Magento store headers + catalog x-api-key."
+            "description": "**Returns:** product detail for the requested SKUs as `ProductView` objects (`SimpleProductView` / `ComplexProductView`).\n\n**Source:** Catalog Service (owns `products`).\n\n**Headers:** `Store` + Magento store headers + `x-api-key` (catalog key).\n\nEdit the `skus` variable in the request body to look up other products."
           },
           "response": []
         },
         {
-          "name": "Live Search – productSearch",
+          "name": "Live Search – productSearch (keyword)",
           "request": {
             "method": "POST",
             "header": [
@@ -113,12 +114,36 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query LiveSearch($phrase: String!, $pageSize: Int!, $currentPage: Int!) {\n  productSearch(phrase: $phrase, page_size: $pageSize, current_page: $currentPage) {\n    total_count\n    items {\n      productView {\n        sku\n        name\n      }\n    }\n  }\n}",
+                "query": "query LiveSearch($phrase: String!, $pageSize: Int!, $currentPage: Int!) {\n  productSearch(phrase: $phrase, page_size: $pageSize, current_page: $currentPage) {\n    total_count\n    page_info { current_page page_size total_pages }\n    items {\n      productView {\n        sku\n        name\n      }\n    }\n  }\n}",
                 "variables": "{\n  \"phrase\": \"phone\",\n  \"pageSize\": {{pageSize}},\n  \"currentPage\": {{currentPage}}\n}"
               }
             },
             "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
-            "description": "Search runs through Live Search. The mesh supplies the `search_gql` key itself, so no x-api-key is needed here — just the Magento store headers."
+            "description": "**Returns:** products matching the search `phrase`, with `total_count` and pagination.\n\n**Source:** Live Search. The mesh supplies the `search_gql` key, so **no `x-api-key` is needed** — just the Magento store headers.\n\n**Note:** an empty `phrase` (`\"\"`) returns the whole catalog (a listing), while a keyword returns only matches — so the counts differ by design. For browsing a specific category, use *Products by category (filtered)* below."
+          },
+          "response": []
+        },
+        {
+          "name": "Products by category (filtered)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Store", "value": "{{storeViewCode}}" },
+              { "key": "Magento-Environment-Id", "value": "{{environmentId}}" },
+              { "key": "Magento-Website-Code", "value": "{{websiteCode}}" },
+              { "key": "Magento-Store-Code", "value": "{{storeCode}}" },
+              { "key": "Magento-Store-View-Code", "value": "{{storeViewCode}}" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query CategoryProducts($categoryPath: String!, $pageSize: Int!, $currentPage: Int!) {\n  productSearch(\n    phrase: \"\"\n    filter: [{ attribute: \"categoryPath\", eq: $categoryPath }]\n    page_size: $pageSize\n    current_page: $currentPage\n  ) {\n    total_count\n    page_info { current_page page_size total_pages }\n    items {\n      productView {\n        __typename\n        sku\n        name\n      }\n    }\n  }\n}",
+                "variables": "{\n  \"categoryPath\": \"{{categoryPath}}\",\n  \"pageSize\": {{pageSize}},\n  \"currentPage\": {{currentPage}}\n}"
+              }
+            },
+            "url": { "raw": "{{meshEndpoint}}", "host": ["{{meshEndpoint}}"] },
+            "description": "**Returns:** all products in a category — an empty `phrase` plus a `categoryPath` filter.\n\n**Source:** Live Search.\n\n**Headers:** `Store` + Magento store headers.\n\n**Set the `categoryPath` variable** to a category URL path. Valid values depend on your catalog (run *Commerce Core – categoryList* to discover them) — e.g. `accessories`, `plans`, `streaming`, or a nested path like `products/thermostat`. Page through results by incrementing `currentPage` until `page_info.total_pages`."
           },
           "response": []
         }
@@ -126,7 +151,7 @@
     },
     {
       "name": "Without Mesh (direct to each service)",
-      "description": "Talk to each Adobe service directly. The app manages each endpoint, key, and header set itself.",
+      "description": "Talk to each Adobe service directly. The client manages each endpoint, key, and header set itself — `commerceEndpoint` for Commerce Core, `catalogEndpoint` for Catalog Service and Live Search (differentiated by the API key).",
       "item": [
         {
           "name": "Commerce Core – storeConfig (direct)",
@@ -144,7 +169,7 @@
               }
             },
             "url": { "raw": "{{commerceEndpoint}}", "host": ["{{commerceEndpoint}}"] },
-            "description": "Direct to Commerce Core. Categories, cart, checkout, customer, orders live here. Only the Store header is required."
+            "description": "**Returns:** store config from Commerce Core directly.\n\n**Endpoint:** `commerceEndpoint`.\n\n**Headers:** `Store`.\n\nCommerce Core also serves categories, cart, checkout, customer, and orders."
           },
           "response": []
         },
@@ -163,17 +188,17 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query CatalogSearch($pageSize: Int!, $currentPage: Int!) {\n  productSearch(phrase: \"\", page_size: $pageSize, current_page: $currentPage) {\n    total_count\n    items {\n      productView {\n        __typename\n        sku\n        name\n      }\n    }\n  }\n}",
+                "query": "query CatalogSearch($pageSize: Int!, $currentPage: Int!) {\n  productSearch(phrase: \"\", page_size: $pageSize, current_page: $currentPage) {\n    total_count\n    page_info { current_page page_size total_pages }\n    items {\n      productView {\n        __typename\n        sku\n        name\n      }\n    }\n  }\n}",
                 "variables": "{\n  \"pageSize\": {{pageSize}},\n  \"currentPage\": {{currentPage}}\n}"
               }
             },
             "url": { "raw": "{{catalogEndpoint}}", "host": ["{{catalogEndpoint}}"] },
-            "description": "Direct to Catalog Service. Magento store headers + catalog x-api-key. Product data, prices, attributes."
+            "description": "**Returns:** a catalog listing (empty `phrase` returns the whole catalog, paged).\n\n**Endpoint:** `catalogEndpoint`.\n\n**Headers:** Magento store headers + `x-api-key` (catalog key).\n\nProduct data, prices, and attributes live here."
           },
           "response": []
         },
         {
-          "name": "Live Search – productSearch (direct)",
+          "name": "Live Search – products by category (direct)",
           "request": {
             "method": "POST",
             "header": [
@@ -187,12 +212,12 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query LiveSearch($phrase: String!, $pageSize: Int!, $currentPage: Int!) {\n  productSearch(phrase: $phrase, page_size: $pageSize, current_page: $currentPage) {\n    total_count\n    items {\n      productView {\n        sku\n        name\n      }\n    }\n  }\n}",
-                "variables": "{\n  \"phrase\": \"phone\",\n  \"pageSize\": {{pageSize}},\n  \"currentPage\": {{currentPage}}\n}"
+                "query": "query CategoryProducts($categoryPath: String!, $pageSize: Int!, $currentPage: Int!) {\n  productSearch(\n    phrase: \"\"\n    filter: [{ attribute: \"categoryPath\", eq: $categoryPath }]\n    page_size: $pageSize\n    current_page: $currentPage\n  ) {\n    total_count\n    page_info { current_page page_size total_pages }\n    items {\n      productView {\n        __typename\n        sku\n        name\n      }\n    }\n  }\n}",
+                "variables": "{\n  \"categoryPath\": \"{{categoryPath}}\",\n  \"pageSize\": {{pageSize}},\n  \"currentPage\": {{currentPage}}\n}"
               }
             },
             "url": { "raw": "{{catalogEndpoint}}", "host": ["{{catalogEndpoint}}"] },
-            "description": "Direct to Live Search. Same host as Catalog Service, but with x-api-key: search_gql."
+            "description": "**Returns:** products in a category, via Live Search directly.\n\n**Endpoint:** `catalogEndpoint`.\n\n**Headers:** Magento store headers + `x-api-key: search_gql` (Live Search uses the `search_gql` key, not the catalog key).\n\n**Set the `categoryPath` variable** (e.g. `accessories`, `plans`, `streaming`)."
           },
           "response": []
         }
