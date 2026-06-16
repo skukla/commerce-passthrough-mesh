@@ -1,0 +1,29 @@
+{
+  "meshConfig": {
+    "sources": [
+      {
+        "name": "CommerceGraphQL",
+        "handler": {
+          "graphql": {
+            "endpoint": "{env.ADOBE_COMMERCE_GRAPHQL_ENDPOINT}",
+            "operationHeaders": {
+              "Content-Type": "application/json",
+              "Store": "{context.headers['store']}"
+            }
+          }
+        }
+      }
+    ],
+    "responseConfig": {
+      "CORS": {
+        "credentials": true,
+        "maxAge": 60480,
+        "methods": [
+          "GET",
+          "POST"
+        ],
+        "origin": "*"
+      }
+    }
+  }
+}
